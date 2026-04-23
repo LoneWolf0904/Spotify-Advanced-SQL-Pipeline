@@ -1,76 +1,89 @@
 # 🎵 Spotify Advanced SQL & BI Pipeline
-
-## 📌 Project Context
-This project is a guided implementation of an Advanced SQL pipeline, utilized to rapidly master complex database querying techniques and end-to-end data visualization. 
-
-*Note: An independent, end-to-end SQL architectural project using a custom commercial dataset is currently in active development to replace this exercise. This repository serves as a live demonstration of my current technical stack.*
-
-## 🛠️ Technical Arsenal
-* **Database:** PostgreSQL
-* **Querying:** Advanced SQL (CTEs, Window Functions, Subqueries, Aggregations)
-* **Visualization:** Power BI
-* **Optimization:** `EXPLAIN ANALYZE`, Database Indexing
-
+ 
+## 📌 Project Overview
+ 
+An end-to-end data engineering and analytics pipeline built to process and analyse **20,000+ global Spotify streaming records**. The goal was to extract meaningful business intelligence from raw streaming data — answering real commercial questions around platform dominance, artist performance, and audio feature trends — and surface those insights through an executive-facing BI dashboard.
+ 
+---
+ 
+## 🛠️ Tech Stack
+ 
+| Layer | Tool |
+|---|---|
+| Database | PostgreSQL |
+| Querying | Advanced SQL (CTEs, Window Functions, Subqueries) |
+| Visualisation | Power BI |
+ 
+---
+ 
 ## 📊 Executive Dashboard
-To make backend SQL insights accessible to non-technical stakeholders, I engineered a Power BI dashboard connecting directly to the aggregated data views. 
-
-![Spotify Power BI Dashboard](spotify_dashboard.png)
-
-* **Platform Dominance:** Visualized the extreme variance between YouTube views and actual Spotify audio streams.
-* **Global Leaderboards:** Dynamic Top 10 filtering by total views utilizing calculated metrics.
-* **Audio Feature Correlation:** A scatter matrix with a linear regression trendline mapping track `energy` against `danceability` to identify structural trends in viral songs.
-
+ 
+[![Spotify Power BI Dashboard](https://github.com/LoneWolf0904/Spotify-Advanced-SQL-Pipeline/raw/main/spotify_dashboard.png)](https://github.com/LoneWolf0904/Spotify-Advanced-SQL-Pipeline/blob/main/spotify_dashboard.png)
+ 
+The Power BI dashboard connects directly to aggregated SQL views and is designed for non-technical stakeholders. Key panels include:
+ 
+- **Platform Dominance:** Visualises the variance between YouTube views and Spotify audio streams to identify where artists are actually being consumed
+- **Global Leaderboards:** Dynamic Top 10 filtering by total views using calculated DAX metrics
+- **Audio Feature Correlation:** Scatter matrix with a linear regression trendline mapping track `energy` against `danceability` to identify structural trends in high-performing tracks
+---
+ 
 ## 💻 Key SQL Implementations
-This project answers 15 specific business questions. Below are highlighted examples of the advanced logic utilized:
-
-### 1. Window Functions (`DENSE_RANK`, `PARTITION BY`)
-*Identified the top 3 most-viewed tracks for every single artist in the dataset.*
+ 
+The pipeline answers **13 specific business questions**. Below are highlighted examples of the advanced query logic used.
+ 
+### 1. Window Functions — Artist-Level Track Rankings
+ 
+*Identifies the top 3 most-viewed tracks for every artist in the dataset using `DENSE_RANK` and `PARTITION BY`.*
+ 
 ```sql
-with ranking_artist as
-(
-	select 
-		artist, 
-		track, 
-		sum(views) as total_views, 
-		dense_rank() over(partition by artist order by sum(views) desc) as rank
-	from spotify
-	group by 1,2
-	order by 1,3 desc
+WITH ranking_artist AS (
+    SELECT 
+        artist, 
+        track, 
+        SUM(views) AS total_views, 
+        DENSE_RANK() OVER (PARTITION BY artist ORDER BY SUM(views) DESC) AS rank
+    FROM spotify
+    GROUP BY 1, 2
+    ORDER BY 1, 3 DESC
 )
-select * from ranking_artist where rank <= 3;
+SELECT * FROM ranking_artist WHERE rank <= 3;
 ```
-
-### 2. Common Table Expressions (CTEs)
-* Calculated the energy variance between the highest and lowest energy tracks within specific albums.*
+ 
+### 2. CTEs — Album Energy Variance Analysis
+ 
+*Calculates the energy range within each album to identify which albums have the most dynamic audio variation.*
+ 
 ```sql
-with energy_difference_table as
-(
-	select
-		album,
-		max(energy) as highest_energy,
-		min(energy) as lowest_energy
-	from spotify
-	group by 1
+WITH energy_difference_table AS (
+    SELECT
+        album,
+        MAX(energy) AS highest_energy,
+        MIN(energy) AS lowest_energy
+    FROM spotify
+    GROUP BY 1
 )
-select
-	album,
-	highest_energy - lowest_energy as energy_diff from energy_difference_table
-	order by 2 desc;
+SELECT
+    album,
+    highest_energy - lowest_energy AS energy_diff
+FROM energy_difference_table
+ORDER BY 2 DESC;
 ```
-
-### 3. Case Statements & Filtered Aggregations
-* Determined which tracks performed mathematically better on Spotify versus YouTube by dynamically pivoting row values into columns.*
+ 
+### 3. Conditional Aggregations — Platform Performance Comparison
+ 
+*Pivots row-level platform data into columns to identify which tracks over-index on Spotify vs. YouTube.*
+ 
 ```sql
-select * from
-(
-	select
-		track,
-		coalesce(sum(case when most_played_on = 'Youtube' then stream end),0) as streamed_on_youtube,
-		coalesce(sum(case when most_played_on = 'Spotify' then stream end),0) as streamed_on_spotify
-	from spotify
-	group by 1
-) as temp_1
-where streamed_on_spotify > streamed_on_youtube and streamed_on_youtube != 0;
-```  
-
-
+SELECT * FROM (
+    SELECT
+        track,
+        COALESCE(SUM(CASE WHEN most_played_on = 'Youtube' THEN stream END), 0) AS streamed_on_youtube,
+        COALESCE(SUM(CASE WHEN most_played_on = 'Spotify' THEN stream END), 0) AS streamed_on_spotify
+    FROM spotify
+    GROUP BY 1
+) AS platform_pivot
+WHERE streamed_on_spotify > streamed_on_youtube 
+  AND streamed_on_youtube != 0;
+```
+ 
+---
